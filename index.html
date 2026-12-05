@@ -83,8 +83,8 @@ const ANIMS = [
 const SLEEP_ANIM = 'Sleep_Normally';
 const SIT_ANIM = 'Sit';
 const CLOSED_TEX_URL = 'texture_closed.png';
-const TRIAL_SLEEP_URL = 'cat_sleep.glb?v=20261205-1'; // Meshy quadruped-rig trial: curled sleep (猫・眠る)
-const TRIAL_SIT_URL = 'cat_sit.glb?v=20261205-1'; // Meshy quadruped-rig trial: seated loop (dog-sit bake, clip 'dog_beifumo')
+const TRIAL_SLEEP_URL = 'cat_sleep.glb?v=20261205-2'; // Meshy quadruped-rig trial: curled sleep (猫・眠る)
+const TRIAL_SIT_URL = 'cat_sit.glb?v=20261205-2'; // Meshy quadruped-rig trial: seated loop (dog-sit bake, clip 'dog_beifumo')
 
 const stage = document.getElementById('stage');
 const loadingEl = document.getElementById('loading');
@@ -374,7 +374,7 @@ manager.onProgress = (url, loaded, total) => {
 };
 
 const loader = new GLTFLoader(manager);
-loader.load('cat.glb?v=20261205-4', (gltf) => {
+loader.load('cat.glb?v=20261205-5', (gltf) => {
   const model = gltf.scene;
   mainModel = model;
   model.traverse((o) => {
