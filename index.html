@@ -83,8 +83,6 @@ const ANIMS = [
 const SLEEP_ANIM = 'Sleep_Normally';
 const SIT_ANIM = 'Sit';
 const CLOSED_TEX_URL = 'texture_closed.png';
-const TRIAL_SLEEP_URL = 'cat_sleep.glb?v=20261205-2'; // Meshy quadruped-rig trial: curled sleep (猫・眠る)
-const TRIAL_SIT_URL = 'cat_sit.glb?v=20261205-2'; // Meshy quadruped-rig trial: seated loop (dog-sit bake, clip 'dog_beifumo')
 
 const stage = document.getElementById('stage');
 const loadingEl = document.getElementById('loading');
@@ -191,18 +189,6 @@ let mainModel = null;
 const actions = {};
 let currentAction = null;
 let currentAnim = null;
-// Trial sleep model (Meshy rig, curled sleep) — lazy-loaded on first 寝る press.
-let sleepModel = null;
-let sleepMixer = null;
-let sleepAction = null;
-let sleepLoading = false;
-let showingSleepTrial = false;
-// Trial sit model (Meshy rig, seated loop) — lazy-loaded on first 座る press.
-let sitModel = null;
-let sitMixer = null;
-let sitAction = null;
-let sitLoading = false;
-let showingSitTrial = false;
 let bakedMaterial = null;
 let originalMap = null;
 let closedTex = null;
@@ -230,128 +216,9 @@ function applyTextureFor(animName) {
   }
 }
 
-function showSleepTrial() {
-  // Hide the sit trial if it is up (direct 座る→寝る switch).
-  if (sitModel) sitModel.visible = false;
-  if (sitAction) sitAction.stop();
-  showingSitTrial = false;
-  if (!sleepModel) { loadSleepTrial(); return; }
-  if (mainModel) mainModel.visible = false;
-  sleepModel.visible = true;
-  showingSleepTrial = true;
-  if (sleepAction) { sleepAction.reset().play(); }
-}
-
-function hideSleepTrial() {
-  if (!showingSleepTrial) return;
-  if (sleepModel) sleepModel.visible = false;
-  if (sleepAction) sleepAction.stop();
-  if (mainModel) mainModel.visible = true;
-  showingSleepTrial = false;
-}
-
-function loadSleepTrial() {
-  if (sleepModel || sleepLoading) return;
-  sleepLoading = true;
-  loadingEl.style.display = 'flex';
-  new GLTFLoader(manager).load(TRIAL_SLEEP_URL, (gltf) => {
-    sleepLoading = false;
-    loadingEl.style.display = 'none';
-    sleepModel = gltf.scene;
-    sleepModel.visible = false;
-    sleepModel.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.frustumCulled = false;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) m.envMapIntensity = 0.4;
-      }
-    });
-    scene.add(sleepModel);
-    sleepMixer = new THREE.AnimationMixer(sleepModel);
-    const clip = gltf.animations.find((c) => c.name === 'cat_shuijiao') || gltf.animations[0];
-    if (clip) {
-      sleepAction = sleepMixer.clipAction(clip);
-      sleepAction.setLoop(THREE.LoopRepeat); // seamless breathing loop
-    }
-    if (currentAnim === SLEEP_ANIM) showSleepTrial();
-  }, undefined, (err) => {
-    sleepLoading = false;
-    loadingEl.style.display = 'none';
-    console.error(err);
-  });
-}
-
-function showSitTrial() {
-  // Hide the sleep trial if it is up (direct 寝る→座る switch).
-  if (sleepModel) sleepModel.visible = false;
-  if (sleepAction) sleepAction.stop();
-  showingSleepTrial = false;
-  if (!sitModel) { loadSitTrial(); return; }
-  if (mainModel) mainModel.visible = false;
-  sitModel.visible = true;
-  showingSitTrial = true;
-  if (sitAction) { sitAction.reset().play(); }
-}
-
-function hideSitTrial() {
-  if (!showingSitTrial) return;
-  if (sitModel) sitModel.visible = false;
-  if (sitAction) sitAction.stop();
-  if (mainModel) mainModel.visible = true;
-  showingSitTrial = false;
-}
-
-function loadSitTrial() {
-  if (sitModel || sitLoading) return;
-  sitLoading = true;
-  loadingEl.style.display = 'flex';
-  new GLTFLoader(manager).load(TRIAL_SIT_URL, (gltf) => {
-    sitLoading = false;
-    loadingEl.style.display = 'none';
-    sitModel = gltf.scene;
-    sitModel.visible = false;
-    sitModel.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.frustumCulled = false;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of mats) m.envMapIntensity = 0.4;
-      }
-    });
-    scene.add(sitModel);
-    sitMixer = new THREE.AnimationMixer(sitModel);
-    const clip = gltf.animations.find((c) => c.name === 'dog_beifumo') || gltf.animations[0];
-    if (clip) {
-      sitAction = sitMixer.clipAction(clip);
-      sitAction.setLoop(THREE.LoopRepeat); // seamless seated loop
-    }
-    if (currentAnim === SIT_ANIM) showSitTrial();
-  }, undefined, (err) => {
-    sitLoading = false;
-    loadingEl.style.display = 'none';
-    console.error(err);
-  });
-}
-
 function selectAnim(name) {
-  // 寝る shows the Meshy trial model (curled sleep) and 座る shows the Meshy
-  // trial sit model; any other button returns to the main model. Button
-  // labels / list stay unchanged.
-  if (name === SLEEP_ANIM) {
-    for (const a of ANIMS) buttons[a.name].classList.toggle('on', a.name === name);
-    currentAnim = name;
-    showSleepTrial();
-    return;
-  }
-  if (name === SIT_ANIM) {
-    for (const a of ANIMS) buttons[a.name].classList.toggle('on', a.name === name);
-    currentAnim = name;
-    showSitTrial();
-    return;
-  }
-  hideSleepTrial();
-  hideSitTrial();
+  // All seven motions live on the single main model; switching is instant
+  // and never fetches another model.
   const action = actions[name];
   if (!action) return;
   for (const a of ANIMS) buttons[a.name].classList.toggle('on', a.name === name);
@@ -374,7 +241,7 @@ manager.onProgress = (url, loaded, total) => {
 };
 
 const loader = new GLTFLoader(manager);
-loader.load('cat.glb?v=20261205-5', (gltf) => {
+loader.load('cat.glb?v=20261205-6', (gltf) => {
   const model = gltf.scene;
   mainModel = model;
   model.traverse((o) => {
@@ -411,14 +278,6 @@ loader.load('cat.glb?v=20261205-5', (gltf) => {
     get originalMap() { return originalMap; },
     get closedTex() { return closedTex; },
     get currentAnim() { return currentAnim; },
-    get sleepModel() { return sleepModel; },
-    get sleepMixer() { return sleepMixer; },
-    get sleepAction() { return sleepAction; },
-    get showingSleepTrial() { return showingSleepTrial; },
-    get sitModel() { return sitModel; },
-    get sitMixer() { return sitMixer; },
-    get sitAction() { return sitAction; },
-    get showingSitTrial() { return showingSitTrial; },
     get mainModel() { return mainModel; },
     selectAnim,
   };
@@ -433,8 +292,6 @@ renderer.setAnimationLoop(() => {
   while (remaining > 0) {
     const step = Math.min(remaining, 0.05);
     if (mixer) mixer.update(step);
-    if (sleepMixer && showingSleepTrial) sleepMixer.update(step);
-    if (sitMixer && showingSitTrial) sitMixer.update(step);
     remaining -= step;
   }
   controls.update();
