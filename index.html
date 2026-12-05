@@ -194,7 +194,8 @@ let mainModel = null;
 const actions = {};
 let currentAction = null;
 let currentAnim = null;
-// Trial (sit/sleep) models, lazy-loaded on first use and then cached.
+// Trial (sit/sleep) models, preloaded in the background after the main
+// model loads and then cached, so pressing 座る/寝る never shows loading.
 let sitModel = null, sleepModel = null;
 let sitMixer = null, sleepMixer = null;
 let sitAction = null, sleepAction = null;
@@ -252,9 +253,8 @@ function hideTrials() {
 function loadTrial(kind) {
   if (trialLoading[kind]) return trialLoading[kind];
   const spec = TRIALS[kind];
-  loadingEl.style.display = 'flex';
-  barfill.style.width = '0%';
-  pct.textContent = '0%';
+  // No loading overlay for trial models: the current pose stays on screen
+  // until the swap is ready (usually already preloaded).
   trialLoading[kind] = new Promise((resolve, reject) => {
     new GLTFLoader().load(spec.url, (gltf) => {
       const model = gltf.scene;
@@ -274,22 +274,22 @@ function loadTrial(kind) {
       action.setLoop(THREE.LoopRepeat);
       if (kind === 'sit') { sitModel = model; sitMixer = trialMixer; sitAction = action; }
       else { sleepModel = model; sleepMixer = trialMixer; sleepAction = action; }
-      loadingEl.style.display = 'none';
       resolve();
-    }, (ev) => {
-      if (ev.total) {
-        const p = Math.round(ev.loaded / ev.total * 100);
-        barfill.style.width = p + '%';
-        pct.textContent = p + '%';
-      }
-    }, (err) => {
+    }, undefined, (err) => {
       trialLoading[kind] = null;
-      loadingEl.style.display = 'none';
       console.error(err);
       reject(err);
     });
   });
   return trialLoading[kind];
+}
+
+let trialPreload = null;
+function preloadTrials() {
+  if (!trialPreload) {
+    trialPreload = Promise.allSettled([loadTrial('sit'), loadTrial('sleep')]);
+  }
+  return trialPreload;
 }
 
 function selectAnim(name) {
@@ -358,6 +358,9 @@ loader.load('cat.glb?v=20261205-8', (gltf) => {
 
   loadingEl.style.display = 'none';
   selectAnim('Idle');
+  // Eagerly preload sit/sleep trial models in the background (no UI), so
+  // pressing 座る/寝る switches instantly with no loading display.
+  preloadTrials();
 
   // Hooks for automated verification.
   window.__viewer = {
@@ -375,6 +378,8 @@ loader.load('cat.glb?v=20261205-8', (gltf) => {
     get sleepAction() { return sleepAction; },
     get showingSitTrial() { return showingSitTrial; },
     get showingSleepTrial() { return showingSleepTrial; },
+    get trialPreload() { return trialPreload; },
+    preloadTrials,
     selectAnim,
   };
 }, undefined, (err) => {
