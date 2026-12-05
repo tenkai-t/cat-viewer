@@ -83,6 +83,11 @@ const ANIMS = [
 const SLEEP_ANIM = 'Sleep_Normally';
 const SIT_ANIM = 'Sit';
 const CLOSED_TEX_URL = 'texture_closed.png';
+// 座る/寝るは試作モデルへの切替（編集前の状態）。
+const TRIALS = {
+  sit:   { url: 'cat_sit.glb?v=20261205-3',   clip: 'dog_beifumo' },
+  sleep: { url: 'cat_sleep.glb?v=20261205-3', clip: 'cat_shuijiao' },
+};
 
 const stage = document.getElementById('stage');
 const loadingEl = document.getElementById('loading');
@@ -189,6 +194,12 @@ let mainModel = null;
 const actions = {};
 let currentAction = null;
 let currentAnim = null;
+// Trial (sit/sleep) models, lazy-loaded on first use and then cached.
+let sitModel = null, sleepModel = null;
+let sitMixer = null, sleepMixer = null;
+let sitAction = null, sleepAction = null;
+let showingSitTrial = false, showingSleepTrial = false;
+const trialLoading = { sit: null, sleep: null };
 let bakedMaterial = null;
 let originalMap = null;
 let closedTex = null;
@@ -216,12 +227,91 @@ function applyTextureFor(animName) {
   }
 }
 
+function showTrial(kind) {
+  showingSitTrial = kind === 'sit';
+  showingSleepTrial = kind === 'sleep';
+  if (mainModel) mainModel.visible = false;
+  if (sitModel) sitModel.visible = showingSitTrial;
+  if (sleepModel) sleepModel.visible = showingSleepTrial;
+  const action = kind === 'sit' ? sitAction : sleepAction;
+  const other = kind === 'sit' ? sleepAction : sitAction;
+  if (other) other.stop();
+  if (action) action.reset().play();
+}
+
+function hideTrials() {
+  showingSitTrial = false;
+  showingSleepTrial = false;
+  if (sitModel) sitModel.visible = false;
+  if (sleepModel) sleepModel.visible = false;
+  if (sitAction) sitAction.stop();
+  if (sleepAction) sleepAction.stop();
+  if (mainModel) mainModel.visible = true;
+}
+
+function loadTrial(kind) {
+  if (trialLoading[kind]) return trialLoading[kind];
+  const spec = TRIALS[kind];
+  loadingEl.style.display = 'flex';
+  barfill.style.width = '0%';
+  pct.textContent = '0%';
+  trialLoading[kind] = new Promise((resolve, reject) => {
+    new GLTFLoader().load(spec.url, (gltf) => {
+      const model = gltf.scene;
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.frustumCulled = false;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) m.envMapIntensity = 0.4;
+        }
+      });
+      model.visible = false;
+      scene.add(model);
+      const trialMixer = new THREE.AnimationMixer(model);
+      const clip = gltf.animations.find((c) => c.name === spec.clip) || gltf.animations[0];
+      const action = trialMixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat);
+      if (kind === 'sit') { sitModel = model; sitMixer = trialMixer; sitAction = action; }
+      else { sleepModel = model; sleepMixer = trialMixer; sleepAction = action; }
+      loadingEl.style.display = 'none';
+      resolve();
+    }, (ev) => {
+      if (ev.total) {
+        const p = Math.round(ev.loaded / ev.total * 100);
+        barfill.style.width = p + '%';
+        pct.textContent = p + '%';
+      }
+    }, (err) => {
+      trialLoading[kind] = null;
+      loadingEl.style.display = 'none';
+      console.error(err);
+      reject(err);
+    });
+  });
+  return trialLoading[kind];
+}
+
 function selectAnim(name) {
-  // All seven motions live on the single main model; switching is instant
-  // and never fetches another model.
+  for (const a of ANIMS) buttons[a.name].classList.toggle('on', a.name === name);
+  currentAnim = name;
+  applyTextureFor(name);
+  if (name === SIT_ANIM || name === SLEEP_ANIM) {
+    const kind = name === SIT_ANIM ? 'sit' : 'sleep';
+    const ready = kind === 'sit' ? sitModel : sleepModel;
+    if (ready) {
+      showTrial(kind);
+    } else {
+      loadTrial(kind).then(() => {
+        // Only swap in if the user is still on this button.
+        if (currentAnim === name) showTrial(kind);
+      }).catch(() => {});
+    }
+    return;
+  }
+  hideTrials();
   const action = actions[name];
   if (!action) return;
-  for (const a of ANIMS) buttons[a.name].classList.toggle('on', a.name === name);
   if (currentAction && currentAction !== action) {
     action.reset().fadeIn(0.35).play();
     currentAction.fadeOut(0.35);
@@ -229,8 +319,6 @@ function selectAnim(name) {
     action.reset().play();
   }
   currentAction = action;
-  currentAnim = name;
-  applyTextureFor(name);
 }
 
 const manager = new THREE.LoadingManager();
@@ -241,7 +329,7 @@ manager.onProgress = (url, loaded, total) => {
 };
 
 const loader = new GLTFLoader(manager);
-loader.load('cat.glb?v=20261205-7', (gltf) => {
+loader.load('cat.glb?v=20261205-8', (gltf) => {
   const model = gltf.scene;
   mainModel = model;
   model.traverse((o) => {
@@ -279,6 +367,14 @@ loader.load('cat.glb?v=20261205-7', (gltf) => {
     get closedTex() { return closedTex; },
     get currentAnim() { return currentAnim; },
     get mainModel() { return mainModel; },
+    get sitModel() { return sitModel; },
+    get sleepModel() { return sleepModel; },
+    get sitMixer() { return sitMixer; },
+    get sleepMixer() { return sleepMixer; },
+    get sitAction() { return sitAction; },
+    get sleepAction() { return sleepAction; },
+    get showingSitTrial() { return showingSitTrial; },
+    get showingSleepTrial() { return showingSleepTrial; },
     selectAnim,
   };
 }, undefined, (err) => {
@@ -292,6 +388,8 @@ renderer.setAnimationLoop(() => {
   while (remaining > 0) {
     const step = Math.min(remaining, 0.05);
     if (mixer) mixer.update(step);
+    if (sitMixer) sitMixer.update(step);
+    if (sleepMixer) sleepMixer.update(step);
     remaining -= step;
   }
   controls.update();
