@@ -374,7 +374,7 @@ manager.onProgress = (url, loaded, total) => {
 };
 
 const loader = new GLTFLoader(manager);
-loader.load('cat.glb?v=20261205-3', (gltf) => {
+loader.load('cat.glb?v=20261205-4', (gltf) => {
   const model = gltf.scene;
   mainModel = model;
   model.traverse((o) => {
